@@ -157,6 +157,12 @@ export const touchpoints = pgTable(
     variantId: uuid("variant_id").references(() => messageVariants.id),
     replyLabel: text("reply_label"),
     batch: text("batch"),
+    /** For connection requests: whether a note went with it. */
+    withNote: boolean("with_note"),
+    /** Who actually did it (may differ from who logged it, e.g. Instinct logs that Ishan sent by hand). */
+    performedBy: text("performed_by"),
+    /** The text the team approved, if this send came from an approved task. */
+    approvedText: text("approved_text"),
     occurredAt: timestamp("occurred_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -192,6 +198,9 @@ export const actions = pgTable(
     /** In "approve first" mode, Instinct only sees tasks a person has approved. */
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     approvedBy: text("approved_by"),
+    /** Exactly what was approved. Changing the draft or subject afterwards clears the approval. */
+    approvedDraft: text("approved_draft"),
+    approvedSubject: text("approved_subject"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     completedBy: text("completed_by"),
     manualFields: manualFields(),

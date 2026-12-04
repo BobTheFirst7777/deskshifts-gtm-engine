@@ -227,8 +227,10 @@ export async function logTouchpointForm(fd: FormData) {
         content: sOrNull(fd, "content"),
         subject: sOrNull(fd, "subject"),
         replyLabel: (REPLY_LABELS as readonly string[]).includes(s(fd, "replyLabel")) ? (s(fd, "replyLabel") as (typeof REPLY_LABELS)[number]) : null,
-        occurredAt: when ? new Date(when) : null,
+        occurredAt: when || null,
         actionId: sOrNull(fd, "actionId"),
+        sentBy: sOrNull(fd, "sentBy"),
+        withNote: kindRaw === "connection_request" ? Boolean(sOrNull(fd, "content")) : null,
       },
       user,
     );

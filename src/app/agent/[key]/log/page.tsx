@@ -1,7 +1,17 @@
 import { CHANNELS, CHANNEL_LABEL, REPLY_LABELS, REPLY_LABEL_TEXT } from "@/lib/constants";
 import { aiEnabled } from "@/lib/ai";
 import { Field, Flash, H1, H2, Submit } from "../../ui";
-import { freeTextUpdate, logAccepted, logReply, saveRecommendationAgent } from "../actions";
+import { freeTextUpdate, logAccepted, logReply, logWeSent, saveRecommendationAgent } from "../actions";
+import { humanNames } from "@/lib/actors";
+
+function When() {
+  return (
+    <label className="mb-3 block">
+      <span className="font-medium">When did it happen? (Pacific time; leave blank if just now)</span>
+      <input type="datetime-local" name="occurredAt" className="mt-1 block rounded border border-zinc-400 px-2 py-1.5" />
+    </label>
+  );
+}
 
 export default async function Log({
   params,
@@ -22,6 +32,7 @@ export default async function Log({
         <input type="hidden" name="key" value={key} />
         <Field label="Who accepted (LinkedIn URL or full name)" name="lead" required placeholder="https://www.linkedin.com/in/…" />
         <Field label="Company (helps if you used a name)" name="company" />
+        <When />
         <Submit>Log accepted</Submit>
         <p className="mt-2 text-sm text-zinc-600">Their first message then goes to the team for approval. Don&apos;t message them until it shows on your Send page.</p>
       </form>
@@ -47,8 +58,47 @@ export default async function Log({
             ))}
           </select>
         </label>
-        <Field label="Their reply, word for word" name="content" textarea />
+        <Field label="Their reply, word for word" name="content" textarea required />
+        <When />
+        <p className="mb-3 text-sm text-zinc-600">Only real replies go here. If they just accepted your connection request, use the form above.</p>
         <Submit>Log reply</Submit>
+      </form>
+
+      <H2>We sent something (not from the Send page)</H2>
+      <form action={logWeSent} className="rounded border border-zinc-400 p-4">
+        <input type="hidden" name="key" value={key} />
+        <p className="mb-2 text-sm text-zinc-600">For anything sent outside your Send page, including messages the team sent by hand.</p>
+        <Field label="To whom (LinkedIn URL, email, or full name)" name="lead" required />
+        <Field label="Company (helps if you used a name)" name="company" />
+        <label className="mb-3 block">
+          <span className="font-medium">What was sent</span>
+          <select name="what" defaultValue="message" className="mt-1 w-full rounded border border-zinc-400 px-2 py-1.5">
+            <option value="message">A message or email</option>
+            <option value="request_note">A LinkedIn connection request with a note</option>
+            <option value="request_blank">A LinkedIn connection request without a note</option>
+          </select>
+        </label>
+        <label className="mb-3 block">
+          <span className="font-medium">Channel (for messages)</span>
+          <select name="channel" defaultValue="linkedin" className="mt-1 w-full rounded border border-zinc-400 px-2 py-1.5">
+            {CHANNELS.map((c) => (
+              <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>
+            ))}
+          </select>
+        </label>
+        <Field label="Email subject (if email)" name="subject" />
+        <Field label="The text, word for word (the note, message or email)" name="content" textarea />
+        <When />
+        <label className="mb-3 block">
+          <span className="font-medium">Who sent it</span>
+          <select name="sentBy" defaultValue="" className="mt-1 w-full rounded border border-zinc-400 px-2 py-1.5">
+            <option value="">I did (Instinct)</option>
+            {humanNames().map((h) => (
+              <option key={h} value={h}>{h}</option>
+            ))}
+          </select>
+        </label>
+        <Submit>Log it</Submit>
       </form>
 
       <H2>Recommendations for the team</H2>

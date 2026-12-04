@@ -44,8 +44,10 @@ export async function markSent(fd: FormData) {
         channel,
         direction: "out",
         kind: str(fd, "kind") === "connection_request" ? "connection_request" : "message",
-        content: str(fd, "content"),
+        content: str(fd, "withNote") === "no" ? null : str(fd, "content"),
+        withNote: str(fd, "kind") === "connection_request" ? str(fd, "withNote") !== "no" && Boolean(str(fd, "content")) : null,
         subject: str(fd, "subject"),
+        occurredAt: str(fd, "occurredAt"),
       },
       actor,
     );
@@ -91,6 +93,7 @@ export async function logReply(fd: FormData) {
         direction: "in",
         content: str(fd, "content"),
         replyLabel: label && (REPLY_LABELS as readonly string[]).includes(label) ? (label as (typeof REPLY_LABELS)[number]) : null,
+        occurredAt: str(fd, "occurredAt"),
       },
       actor,
     );
@@ -202,8 +205,17 @@ export async function logAccepted(fd: FormData) {
     const isUrl = ref.includes("linkedin.com");
     const lead = await resolveLead({ linkedinUrl: isUrl ? ref : null, name: isUrl ? null : ref, company: str(fd, "company") });
     if (!lead) throw new Error(`No lead matches "${ref}". Use their LinkedIn URL.`);
-    const r = await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "in", kind: "connection_accepted" }, actor);
-    msg = `${lead.fullName} accepted.${(r as { queued?: unknown }).queued ? " Their first message is now waiting for the team's approval." : ""}`;
+    const r = (await logTouchpoint(
+      { leadId: lead.id, channel: "linkedin", direction: "in", kind: "connection_accepted", occurredAt: str(fd, "occurredAt") },
+      actor,
+    )) as { queued?: unknown; noteCountedAsFirstMessage?: boolean };
+    msg = `${lead.fullName} accepted.${
+      r.noteCountedAsFirstMessage
+        ? " Your note counts as the first message, so nothing new is queued. If they don't reply, a follow-up comes up for review in a few days."
+        : r.queued
+          ? " Their first message is now waiting for the team's approval."
+          : ""
+    }`;
   } catch (e) {
     back(key, "log", (e as Error).message, false);
   }
@@ -218,4 +230,41 @@ export async function saveRecommendationAgent(fd: FormData) {
     back(key, "log", (e as Error).message, false);
   }
   back(key, "log", "Recommendations saved. The team sees them on Insights.");
+}
+
+export async function logWeSent(fd: FormData) {
+  const { key, actor } = auth(fd);
+  let msg = "";
+  try {
+    const ref = str(fd, "lead") ?? "";
+    const isUrl = ref.includes("linkedin.com");
+    const isEmail = ref.includes("@") && !isUrl;
+    const lead = await resolveLead({
+      linkedinUrl: isUrl ? ref : null,
+      email: isEmail ? ref : null,
+      name: !isUrl && !isEmail ? ref : null,
+      company: str(fd, "company"),
+    });
+    if (!lead) throw new Error(`No lead matches "${ref}". Use their LinkedIn URL or email.`);
+    const what = str(fd, "what") ?? "message";
+    const isRequest = what === "request_note" || what === "request_blank";
+    await logTouchpoint(
+      {
+        leadId: lead.id,
+        channel: isRequest ? "linkedin" : ((str(fd, "channel") ?? "linkedin") as (typeof CHANNELS)[number]),
+        direction: "out",
+        kind: isRequest ? "connection_request" : "message",
+        content: what === "request_blank" ? null : str(fd, "content"),
+        withNote: isRequest ? what === "request_note" : null,
+        subject: str(fd, "subject"),
+        occurredAt: str(fd, "occurredAt"),
+        sentBy: str(fd, "sentBy"),
+      },
+      actor,
+    );
+    msg = `Logged: ${isRequest ? "connection request" : "message"} to ${lead.fullName}.`;
+  } catch (e) {
+    back(key, "log", (e as Error).message, false);
+  }
+  back(key, "log", msg);
 }

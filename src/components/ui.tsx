@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { STAGE_LABEL, TIER_LABEL, CHANNEL_LABEL, type Stage } from "@/lib/constants";
+import { formatDayPT, formatPT } from "@/lib/time";
+import { contactStatus } from "@/lib/status";
 
 export function cx(...c: Array<string | false | null | undefined>) {
   return c.filter(Boolean).join(" ");
@@ -19,14 +21,15 @@ export function timeAgo(d: Date | string | null | undefined) {
   else if (abs < 3600) out = fmt(Math.round(abs / 60), "m");
   else if (abs < 86400) out = fmt(Math.round(abs / 3600), "h");
   else if (abs < 86400 * 30) out = fmt(Math.round(abs / 86400), "d");
-  else return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  else return formatDayPT(date);
   if (out === "now") return out;
   return s >= 0 ? `${out} ago` : `in ${out}`;
 }
 
+/** Always Pacific time, whatever the server's time zone. */
 export function dateTime(d: Date | null | undefined) {
   if (!d) return "";
-  return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${formatPT(d)} PT`;
 }
 
 export function pct(r: number | null | undefined) {
@@ -195,6 +198,21 @@ const stageTone: Record<string, keyof typeof tones> = {
 
 export function StageBadge({ stage }: { stage: string }) {
   return <Badge tone={stageTone[stage] ?? "zinc"}>{STAGE_LABEL[stage as Stage] ?? stage}</Badge>;
+}
+
+const statusTone: Record<string, keyof typeof tones> = {
+  replied: "amber",
+  connected: "green",
+  pending: "blue",
+  contacted: "indigo",
+  not_contacted: "zinc",
+  closed: "zinc",
+};
+
+/** Where we are with this person: not contacted, request pending, connected, contacted, replied. */
+export function StatusBadge({ lead }: { lead: Parameters<typeof contactStatus>[0] }) {
+  const st = contactStatus(lead);
+  return <Badge tone={statusTone[st.key] ?? "zinc"}>{st.label}</Badge>;
 }
 
 export function TierBadge({ tier }: { tier: string }) {

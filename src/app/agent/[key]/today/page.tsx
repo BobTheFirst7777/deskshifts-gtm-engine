@@ -74,17 +74,29 @@ export default async function Today({
               {a.channel === "email" && (
                 <label className="mb-2 block font-medium">
                   Subject:
-                  <input name="subject" defaultValue={a.subject ?? ""} className="mt-1 w-full rounded border border-zinc-400 px-2 py-1.5" />
+                  <input name="subject" defaultValue={a.approvedSubject ?? a.subject ?? ""} className="mt-1 w-full rounded border border-zinc-400 px-2 py-1.5" />
                 </label>
               )}
               <label className="block font-medium">
                 {a.type === "connect"
-                  ? "Send a LinkedIn connection request with this note (under 300 characters), then press Request sent:"
-                  : a.draft
-                    ? "Message to send (send it as is, then press Sent):"
-                    : "No draft yet: write a short, specific message using the Why line and their history, then paste exactly what you sent:"}
-                <textarea name="content" rows={5} defaultValue={a.draft ?? ""} className="mt-1 w-full rounded border border-zinc-400 px-2 py-1.5" />
+                  ? (a.approvedDraft ?? a.draft)
+                    ? "Approved note. Send the connection request with exactly this note:"
+                    : "Approved: send the connection request with no note."
+                  : "Approved message. Send exactly this, then press Sent:"}
+                <textarea name="content" rows={5} defaultValue={a.approvedDraft ?? a.draft ?? ""} className="mt-1 w-full rounded border border-zinc-400 px-2 py-1.5" />
               </label>
+              {a.type === "connect" && (
+                <fieldset className="mt-2 text-sm">
+                  <legend className="font-medium">What did you send?</legend>
+                  <label className="mr-4"><input type="radio" name="withNote" value="yes" defaultChecked={Boolean(a.approvedDraft ?? a.draft)} /> Request with the note</label>
+                  <label><input type="radio" name="withNote" value="no" defaultChecked={!(a.approvedDraft ?? a.draft)} /> Request without a note</label>
+                </fieldset>
+              )}
+              <label className="mt-2 block text-sm font-medium">
+                When did you send it? (Pacific time; leave blank if just now)
+                <input type="datetime-local" name="occurredAt" className="mt-1 block rounded border border-zinc-400 px-2 py-1" />
+              </label>
+              <p className="mt-1 text-xs text-zinc-500">If you changed the text, paste what you actually sent; the team will see it differs from what they approved.</p>
               <div className="mt-2"><Submit>{a.type === "connect" ? "Request sent" : "Sent"}</Submit></div>
             </form>
             <form action={skipTask} className="mt-3 flex flex-wrap items-end gap-2">

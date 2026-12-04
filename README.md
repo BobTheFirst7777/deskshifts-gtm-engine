@@ -34,10 +34,17 @@ Other rules that always apply:
 - **Undo:** anything can be undone from Activity.
 - **Pause:** one lead or everything.
 - **LinkedIn flow:**
-  1. Connection request, with a note or blank.
-  2. Accepted → the first message, which follows on from the note.
-  3. No reply after 3 days → a follow-up, up to 2, then Nurture.
+  1. Connection request, with a note or without (recorded explicitly).
+  2. Accepted:
+     - **with a note:** the note was the first message, so nothing new is sent;
+     - **without a note:** the first message comes up for review.
+  3. No reply 3 days after our last message → a follow-up, up to 2, then Nurture. For a note, the clock starts when they accept.
   4. A request not accepted after 14 days → an email if we have their address, otherwise Nurture.
+- **Events:**
+  - Every log has a "when" field. Times with no offset are read as Pacific; everything is stored in UTC and shown in Pacific.
+  - An accepted connection is its own event, never a reply, and a reply must include their text.
+  - Each send records who sent it and who logged it.
+- **Approval covers one exact text.** Editing an approved message clears the approval. Instinct sends the approved text, and the timeline flags any send that differs from it.
 
   Both day limits are in Settings.
 - **Only research makes a lead "Researched":** `save_research`, or a person moving it there. Only researched leads get outreach.

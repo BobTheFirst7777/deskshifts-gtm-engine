@@ -31,6 +31,7 @@ import {
   ScorePill,
   Select,
   StageBadge,
+  StatusBadge,
   Textarea,
   TierBadge,
   dateTime,
@@ -111,7 +112,7 @@ export default async function LeadPage({
             {l.segment && <Badge>{l.segment}</Badge>}
             {l.handsOff && <Badge tone="red">Hands-off</Badge>}
             {l.paused && <Badge>Paused</Badge>}
-            {l.linkedinStatus && <Badge tone={l.linkedinStatus === "connected" ? "green" : "zinc"}>LinkedIn {l.linkedinStatus === "connected" ? "connected" : "request pending"}</Badge>}
+            <StatusBadge lead={l} />
             <span className="text-xs text-zinc-500">
               via <ActorTag actor={l.source} />{l.sourceDetail ? ` · ${l.sourceDetail}` : ""}
               {ev && <> · <Link className="underline" href={`/events?id=${ev.id}`}>{ev.name}</Link></>}
@@ -214,7 +215,7 @@ export default async function LeadPage({
                     options={[
                       ["out:message", "We sent a message"],
                       ["in:message", "They replied"],
-                      ["out:connection_request", "Connection request sent"],
+                      ["out:connection_request", "Connection request (note in the box, or blank = no note)"],
                       ["in:connection_accepted", "Connection accepted"],
                       ["out:call", "Call"],
                       ["out:meeting", "Meeting"],
@@ -228,9 +229,13 @@ export default async function LeadPage({
                 <Field label="Reply type" hint="if a reply">
                   <Select name="replyLabel" defaultValue="" options={[["", "—"], ...REPLY_LABELS.map((r) => [r, REPLY_LABEL_TEXT[r]] as const)]} />
                 </Field>
-                <Field label="When" hint="blank = now">
+                <Field label="When (Pacific)" hint="blank = now">
                   <Input type="datetime-local" name="occurredAt" />
                 </Field>
+              </div>
+              <div className="mt-2 flex items-center gap-2 text-xs text-zinc-600">
+                <span>Done by</span>
+                <Select name="sentBy" defaultValue="" options={[["", "Me"], ["instinct", "Instinct"], ...humanNames().map((h) => [h, h] as const)]} className="h-7 w-32 py-0 text-xs" />
               </div>
               <Textarea name="content" placeholder="Paste the message, the reply, or your notes" className="mt-2" />
               <div className="mt-2 flex justify-end"><Button tone="primary">Add to timeline</Button></div>
@@ -248,12 +253,31 @@ export default async function LeadPage({
                     />
                     <div className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
                       <span className="font-medium text-zinc-800">
-                        {t.kind === "note" ? "Note" : t.kind === "connection_accepted" ? "Accepted connection" : t.direction === "in" ? "They replied" : t.kind === "connection_request" ? "Connection request" : t.kind === "call" ? "Call" : t.kind === "meeting" ? "Meeting" : "We sent"}
+                        {t.kind === "note"
+                          ? "Note"
+                          : t.kind === "connection_accepted"
+                            ? "Accepted the connection request"
+                            : t.direction === "in"
+                              ? "They replied"
+                              : t.kind === "connection_request"
+                                ? t.withNote
+                                  ? "Connection request with a note"
+                                  : "Connection request, no note"
+                                : t.kind === "call"
+                                  ? "Call"
+                                  : t.kind === "meeting"
+                                    ? "Meeting"
+                                    : "We sent"}
                       </span>
                       <span>· {CHANNEL_LABEL[t.channel] ?? t.channel}</span>
                       {t.replyLabel && <Badge tone="amber">{REPLY_LABEL_TEXT[t.replyLabel]}</Badge>}
                       {t.batch && <Link href={`/batches?name=${encodeURIComponent(t.batch)}`} className="hover:underline">· {t.batch}</Link>}
-                      <span>· <ActorTag actor={t.createdBy} /></span>
+                      <span>
+                        · {t.performedBy && t.performedBy !== t.createdBy ? <>by <ActorTag actor={t.performedBy} />, logged by <ActorTag actor={t.createdBy} /></> : <ActorTag actor={t.performedBy ?? t.createdBy} />}
+                      </span>
+                      {t.approvedText && t.content && t.approvedText.trim() !== t.content.trim() && (
+                        <Badge tone="red">Differs from the approved text</Badge>
+                      )}
                       <span title={t.occurredAt.toISOString()}>· {dateTime(t.occurredAt)}</span>
                       <form action={deleteTouchpointAction} className="ml-auto opacity-0 transition hover:opacity-100 [li:hover_&]:opacity-60">
                         <input type="hidden" name="id" value={t.id} />
@@ -264,6 +288,12 @@ export default async function LeadPage({
                       <p className={cx("mt-1 whitespace-pre-wrap rounded-lg px-3 py-2 text-sm leading-relaxed", t.direction === "in" ? "bg-amber-50 text-zinc-900" : "bg-zinc-50 text-zinc-800")}>
                         {t.content}
                       </p>
+                    )}
+                    {t.approvedText && t.content && t.approvedText.trim() !== t.content.trim() && (
+                      <details className="mt-1 text-xs text-zinc-500">
+                        <summary className="cursor-pointer">What was approved</summary>
+                        <p className="mt-1 whitespace-pre-wrap rounded-lg bg-zinc-50 px-3 py-2 text-zinc-700">{t.approvedText}</p>
+                      </details>
                     )}
                   </li>
                 ))}

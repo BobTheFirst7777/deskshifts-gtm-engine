@@ -125,7 +125,7 @@ describe("queue and follow-up loop", () => {
     const { lead } = await addLead({ fullName: "Tom Ng", company: "Quiet Co", stage: "researched", score: 50 }, "chatgpt");
     await buildDailyQueue();
     await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "out" }, "instinct");
-    await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "in", replyLabel: "unsubscribe" }, "instinct");
+    await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "in", content: "Please stop messaging me", replyLabel: "unsubscribe" }, "instinct");
     const d = (await getLeadDetail(lead.id))!;
     expect(d.lead.stage).toBe("lost");
     expect(d.actions.every((a) => a.status !== "pending")).toBe(true);
@@ -258,7 +258,8 @@ describe("agent research and the LinkedIn sequence", () => {
     const [approved] = await getDb().select().from(schema.actions).where(eq(schema.actions.id, task.id));
     expect(approved.batch).toMatch(/LinkedIn$/);
 
-    await logTouchpoint({ leadId: lead.id, actionId: task.id, channel: "linkedin", direction: "out", kind: "connection_request", content: task.draft, occurredAt: daysAgo(5) }, "instinct");
+    // Sent without the note, so acceptance should queue the first message.
+    await logTouchpoint({ leadId: lead.id, actionId: task.id, channel: "linkedin", direction: "out", kind: "connection_request", withNote: false, occurredAt: daysAgo(5) }, "instinct");
     let d = (await getLeadDetail(lead.id))!;
     expect(d.lead.linkedinStatus).toBe("pending");
     expect(d.lead.stage).toBe("researched");
@@ -388,5 +389,91 @@ describe("ChatGPT writes the messages", () => {
     await expect(writeDraft(taskId, { draft: "late change" }, "chatgpt")).rejects.toThrow(/approved/);
     d = (await getLeadDetail(lead.id))!;
     expect(d.actions.find((a) => a.id === taskId)!.draft).toBe("Ishan's own note");
+  });
+});
+
+
+// ---------------------------------------------------------------- event model fixes
+import { parseWhen } from "@/lib/time";
+import { contactStatus } from "@/lib/status";
+import { updateAction } from "@/lib/services/actions";
+
+describe("event times", () => {
+  it("reads times without an offset as Pacific, and keeps explicit offsets", () => {
+    expect(parseWhen("2026-12-03 14:30")!.toISOString()).toBe("2026-12-03T22:30:00.000Z"); // PST
+    expect(parseWhen("2026-07-01T09:00")!.toISOString()).toBe("2026-07-01T16:00:00.000Z"); // PDT
+    expect(parseWhen("2026-12-03T14:30:00Z")!.toISOString()).toBe("2026-12-03T14:30:00.000Z");
+    expect(parseWhen("")).toBeNull();
+  });
+
+  it("stores the time it happened, refuses future times", async () => {
+    const { lead } = await addLead({ fullName: "Tia Event", company: "When Co" }, "chatgpt");
+    const r = await logTouchpoint({ leadId: lead.id, channel: "email", direction: "out", content: "Hi", occurredAt: "2026-11-20 09:15" }, "instinct");
+    expect(r.touchpoint.occurredAt.toISOString()).toBe("2026-11-20T17:15:00.000Z");
+    await expect(logTouchpoint({ leadId: lead.id, channel: "email", direction: "out", content: "Hi", occurredAt: new Date(Date.now() + 86400_000) }, "instinct")).rejects.toThrow(/future/);
+  });
+});
+
+describe("accepted is not a reply", () => {
+  it("refuses a blank reply and points to 'accepted'", async () => {
+    const { lead } = await addLead({ fullName: "Bea Blank", company: "Quiet" }, "chatgpt");
+    await expect(logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "in", content: "  " }, "instinct")).rejects.toThrow(/accepted/);
+  });
+
+  it("a note-bearing request that's accepted counts as the first message: no new message, follow-up clock from acceptance", async () => {
+    const { lead } = await addLead({ fullName: "Charles Bochet", company: "Twenty", linkedinUrl: "linkedin.com/in/cbochet" }, "chatgpt");
+    await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "out", kind: "connection_request", content: "Hi Charles, would love 15 min of advice on onboarding.", occurredAt: daysAgo(10) }, "instinct");
+    const acc = await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "in", kind: "connection_accepted", occurredAt: daysAgo(2) }, "instinct");
+    expect((acc as { noteCountedAsFirstMessage?: boolean }).noteCountedAsFirstMessage).toBe(true);
+    let d = (await getLeadDetail(lead.id))!;
+    expect(d.actions.filter((a) => a.status === "pending")).toHaveLength(0);
+    expect(d.lead.stage).toBe("contacted");
+    expect(contactStatus(d.lead).label).toBe("Connected");
+
+    // 2 days after acceptance: no follow-up yet (clock starts at acceptance, not the request)
+    await buildDailyQueue();
+    d = (await getLeadDetail(lead.id))!;
+    expect(d.actions.some((a) => a.type === "follow_up")).toBe(false);
+    // 4 days after acceptance: follow-up
+    await buildDailyQueue({ now: new Date(Date.now() + 2 * 86400_000) });
+    d = (await getLeadDetail(lead.id))!;
+    expect(d.actions.some((a) => a.type === "follow_up" && a.status === "pending")).toBe(true);
+
+    // Reply rate counts the accepted note as outreach; the acceptance itself isn't a reply.
+    const before = await overview();
+    await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "in", content: "Happy to chat!" }, "instinct");
+    const after = await overview();
+    expect(after.replied30).toBe(before.replied30 + 1);
+    expect(contactStatus((await getLeadDetail(lead.id))!.lead).label).toBe("Replied");
+  });
+});
+
+describe("we sent, by whom", () => {
+  it("records who actually sent it, separately from who logged it", async () => {
+    const { lead } = await addLead({ fullName: "Hand Sent", company: "Manual" }, "chatgpt");
+    const r = await logTouchpoint({ leadId: lead.id, channel: "linkedin", direction: "out", content: "Hey!", sentBy: "Ishan" }, "instinct");
+    expect(r.touchpoint.performedBy).toBe("ishan");
+    expect(r.touchpoint.createdBy).toBe("instinct");
+  });
+});
+
+describe("approval is for one exact text", () => {
+  it("clears approval when the text changes, sends the approved text, and keeps it on the timeline", async () => {
+    await updateSettings({ draftWriter: "any" }, "ishan");
+    const { lead } = await addLead({ fullName: "Exact Text", company: "Approve Co", email: "x@a.co" }, "chatgpt");
+    const r = await saveResearch({ leadId: lead.id, relation: "r", whyRelevant: "w", pitchAngle: "p", importance: 70, bestChannel: "email", draftMessage: "Version 1", emailSubject: "Hi" }, "chatgpt");
+    const id = r.queued!.taskId;
+    await approveActions([id], "ishan");
+    const edit = await updateAction(id, { draft: "Version 2" }, "tanzil");
+    expect(edit.approvalCleared).toBe(true);
+    expect((await reviewQueue()).some((x) => x.action.id === id)).toBe(true);
+
+    await approveActions([id], "ishan");
+    const [row] = await getDb().select().from(schema.actions).where(eq(schema.actions.id, id));
+    expect(row.approvedDraft).toBe("Version 2");
+
+    const sent = await logTouchpoint({ leadId: lead.id, actionId: id, channel: "email", direction: "out", content: "Version 2 plus an extra line" }, "instinct");
+    expect(sent.touchpoint.approvedText).toBe("Version 2");
+    await updateSettings({ draftWriter: "chatgpt" }, "ishan");
   });
 });

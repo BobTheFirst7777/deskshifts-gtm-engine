@@ -79,9 +79,13 @@ export async function updateAction(id: string, raw: z.input<typeof actionPatch>,
   const d = diff(cur as unknown as Record<string, unknown>, patch);
   if (!d.changed.length) return { action: cur, skipped };
   const manual = human ? Array.from(new Set([...cur.manualFields, ...d.changed])) : cur.manualFields;
+  // Approval covers one exact text. Changing it sends the task back for review.
+  const textChanged = d.changed.includes("draft") || d.changed.includes("subject");
+  const clearApproval = Boolean(cur.approvedAt) && textChanged && cur.status === "pending";
+  const extra = clearApproval ? { approvedAt: null, approvedBy: null, approvedDraft: null, approvedSubject: null } : {};
   const [row] = await db
     .update(schema.actions)
-    .set({ ...d.after, manualFields: manual, updatedAt: new Date() })
+    .set({ ...d.after, ...extra, manualFields: manual, updatedAt: new Date() })
     .where(eq(schema.actions.id, id))
     .returning();
   await record({
@@ -89,11 +93,11 @@ export async function updateAction(id: string, raw: z.input<typeof actionPatch>,
     entityType: "action",
     entityId: id,
     action: "update",
-    summary: `Edited ${cur.type}: ${d.changed.join(", ")}`,
-    before: d.before,
-    after: d.after,
+    summary: `Edited ${cur.type}: ${d.changed.join(", ")}${clearApproval ? " (approval cleared: the text changed, so it needs approving again)" : ""}`,
+    before: clearApproval ? { ...d.before, approvedAt: cur.approvedAt, approvedBy: cur.approvedBy, approvedDraft: cur.approvedDraft, approvedSubject: cur.approvedSubject } : d.before,
+    after: { ...d.after, ...extra },
   });
-  return { action: row, skipped };
+  return { action: row, skipped, approvalCleared: clearApproval };
 }
 
 export async function setActionStatus(
@@ -198,7 +202,14 @@ export async function approveActions(ids: string[], actor: string, approve = tru
     const batch = approve ? (batchName?.trim() || r.batch || defaultBatchName(r.channel)) : null;
     await db
       .update(schema.actions)
-      .set({ approvedAt: approve ? new Date() : null, approvedBy: approve ? actor : null, batch, updatedAt: new Date() })
+      .set({
+        approvedAt: approve ? new Date() : null,
+        approvedBy: approve ? actor : null,
+        approvedDraft: approve ? r.draft : null,
+        approvedSubject: approve ? r.subject : null,
+        batch,
+        updatedAt: new Date(),
+      })
       .where(eq(schema.actions.id, r.id));
     await record({
       actor,

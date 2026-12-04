@@ -56,7 +56,10 @@ export default async function AgentRules({ params }: { params: Promise<{ key: st
             : "Auto mode is on: you may send every task on your Today page."}
         </li>
         <li>LinkedIn pace: no more than {s.linkedinDailyLimit} connection requests or messages a day. Today stops showing LinkedIn tasks once you hit it.</li>
-        <li>Log what actually happened, word for word. If you didn&apos;t send something, press Skip and say why.</li>
+        <li>Log what actually happened, word for word, with the time it happened (Pacific time) if it wasn&apos;t just now. If you didn&apos;t send something, press Skip and say why.</li>
+        <li>An accepted connection request is not a reply: log it with &quot;A LinkedIn connection was accepted&quot;. Only log a reply when they wrote something, and include their words.</li>
+        <li>Say whether a connection request went with a note or without. If it had a note, that note was the first message: don&apos;t send another message when they accept.</li>
+        <li>Anything sent outside your Send page, including messages the team sent by hand, goes in &quot;We sent something&quot; on the Log page.</li>
         <li>If someone asks to stop, log the reply as &quot;Unsubscribe&quot;. Never contact them again.</li>
         <li>If you&apos;re unsure, skip and explain; a person will pick it up.</li>
       </ul>

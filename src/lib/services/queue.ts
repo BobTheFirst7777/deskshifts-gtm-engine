@@ -182,20 +182,26 @@ export async function buildDailyQueue(
   let followUps = 0;
   for (const lead of contacted) {
     if (busy.has(lead.id)) continue;
-    const tps = await db
+    const all = await db
       .select()
       .from(schema.touchpoints)
-      .where(
-        and(
-          eq(schema.touchpoints.leadId, lead.id),
-          isNull(schema.touchpoints.deletedAt),
-          notInArray(schema.touchpoints.kind, ["note", "connection_request", "connection_accepted"]),
-        ),
-      )
+      .where(and(eq(schema.touchpoints.leadId, lead.id), isNull(schema.touchpoints.deletedAt), notInArray(schema.touchpoints.kind, ["note"])))
       .orderBy(desc(schema.touchpoints.occurredAt));
-    const last = tps[0];
-    if (!last || last.direction !== "out" || last.occurredAt > cutoff) continue;
-    const outs = tps.filter((t) => t.direction === "out").length;
+    // What counts: messages/calls/meetings both ways, plus an accepted note-bearing request,
+    // which counts as our message at the moment they accepted.
+    type Ev = { direction: string; at: Date; channel: string };
+    const events: Ev[] = all
+      .filter((t) => (MESSAGE_KINDS as readonly string[]).includes(t.kind))
+      .map((t) => ({ direction: t.direction, at: t.occurredAt, channel: t.channel }));
+    const noteReq = all.find((t) => t.kind === "connection_request" && t.withNote);
+    if (noteReq) {
+      const acc = [...all].reverse().find((t) => t.kind === "connection_accepted" && t.occurredAt >= noteReq.occurredAt);
+      if (acc) events.push({ direction: "out", at: acc.occurredAt, channel: "linkedin" });
+    }
+    events.sort((a, b) => b.at.getTime() - a.at.getTime());
+    const last = events[0];
+    if (!last || last.direction !== "out" || last.at > cutoff) continue;
+    const outs = events.filter((t) => t.direction === "out").length;
     const followUpNumber = outs;
     if (followUpNumber > settings.maxFollowUps) {
       await db.update(schema.leads).set({ stage: "nurture", updatedAt: now }).where(eq(schema.leads.id, lead.id));
@@ -225,7 +231,7 @@ export async function buildDailyQueue(
         channel: last.channel,
         assignee: assigneeFor(lead),
         priority: 70 + Math.min(20, Math.round((lead.score ?? 50) / 5)),
-        reason: `No reply ${Math.round((now.getTime() - last.occurredAt.getTime()) / 86400_000)} days after message ${outs}`,
+        reason: `No reply ${Math.round((now.getTime() - last.at.getTime()) / 86400_000)} days after message ${outs}`,
         draft,
         dueAt: now,
         createdBy: "system",

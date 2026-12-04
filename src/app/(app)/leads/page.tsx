@@ -2,7 +2,7 @@ import Link from "next/link";
 import { listLeads } from "@/lib/services/leads";
 import { STAGES, STAGE_LABEL, TIERS, TIER_LABEL, SOURCES } from "@/lib/constants";
 import { humanNames } from "@/lib/actors";
-import { Badge, Card, ChannelBadge, Empty, Flash, Input, LinkButton, PageHeader, ScorePill, Select, StageBadge, TierBadge, timeAgo, cx } from "@/components/ui";
+import { Badge, Card, ChannelBadge, Empty, Flash, Input, LinkButton, PageHeader, ScorePill, Select, StageBadge, StatusBadge, TierBadge, timeAgo, cx } from "@/components/ui";
 
 export const metadata = { title: "Leads" };
 
@@ -55,6 +55,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<SP
                   <th className="w-10 px-4 py-2">Score</th>
                   <th className="px-2 py-2">Person</th>
                   <th className="px-2 py-2">Company</th>
+                  <th className="px-2 py-2">Status</th>
                   <th className="px-2 py-2">Stage</th>
                   <th className="px-2 py-2">Why</th>
                   <th className="px-2 py-2">Channel</th>
@@ -76,6 +77,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<SP
                       </div>
                     </td>
                     <td className="px-2 py-2 text-zinc-700">{c?.name ?? <span className="text-zinc-400">—</span>}</td>
+                    <td className="px-2 py-2"><StatusBadge lead={l} /></td>
                     <td className="px-2 py-2"><StageBadge stage={l.stage} /></td>
                     <td className="max-w-xs px-2 py-2"><p className="line-clamp-2 text-xs text-zinc-600">{l.whyRelevant}</p></td>
                     <td className="px-2 py-2"><ChannelBadge channel={l.bestChannel} /></td>

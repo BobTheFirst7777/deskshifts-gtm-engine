@@ -40,6 +40,14 @@ export async function revertActivity(activityId: string, actor: string) {
     case "touchpoint:create":
       await deleteTouchpoint(a.entityId, actor);
       break;
+    case "touchpoint:update": {
+      const fields: Record<string, unknown> = {};
+      for (const k of ["kind", "direction", "replyLabel", "content", "occurredAt", "withNote", "channel"]) {
+        if (k in before) fields[k] = k === "occurredAt" && before[k] ? new Date(before[k] as string) : before[k];
+      }
+      await db.update(schema.touchpoints).set(fields).where(eq(schema.touchpoints.id, a.entityId));
+      break;
+    }
     case "touchpoint:delete":
       await db.update(schema.touchpoints).set({ deletedAt: null }).where(eq(schema.touchpoints.id, a.entityId));
       break;
@@ -50,7 +58,20 @@ export async function revertActivity(activityId: string, actor: string) {
       await setActionStatus(a.entityId, "cancelled", actor, "undone");
       break;
     case "action:update":
-      if ("approvedAt" in before) await approveActions([a.entityId], actor, before.approvedAt !== null, (before.batch as string) ?? null);
+      if ("approvedDraft" in before || ("approvedAt" in before && "draft" in before)) {
+        await db
+          .update(schema.actions)
+          .set({
+            draft: (before.draft as string) ?? null,
+            subject: "subject" in before ? ((before.subject as string) ?? null) : undefined,
+            approvedAt: before.approvedAt ? new Date(before.approvedAt as string) : null,
+            approvedBy: (before.approvedBy as string) ?? null,
+            approvedDraft: (before.approvedDraft as string) ?? null,
+            approvedSubject: (before.approvedSubject as string) ?? null,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.actions.id, a.entityId));
+      } else if ("approvedAt" in before) await approveActions([a.entityId], actor, before.approvedAt !== null, (before.batch as string) ?? null);
       else if ("status" in before) await setActionStatus(a.entityId, before.status as "pending", actor, "undone");
       else await updateAction(a.entityId, before, actor);
       break;
@@ -86,6 +107,7 @@ export function canRevert(a: { entityType: string; action: string; revertedAt: D
     "company:update",
     "company:create",
     "touchpoint:create",
+    "touchpoint:update",
     "touchpoint:delete",
     "signal:create",
     "action:create",

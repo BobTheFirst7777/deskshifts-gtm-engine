@@ -3,6 +3,26 @@ import { getDb, schema } from "@/lib/db";
 
 const days = (n: number) => new Date(Date.now() - n * 86400_000);
 
+/**
+ * Outreach that counts as "we reached them": messages, calls and meetings, plus a
+ * connection request with a note once it's accepted (the note was the first message;
+ * it counts from the moment they accepted).
+ */
+const OUTREACH = sql`(
+  select lead_id, occurred_at, channel, variant_id
+  from touchpoints
+  where direction = 'out' and kind in ('message', 'call', 'meeting') and deleted_at is null
+  union all
+  select r.lead_id, a.occurred_at, r.channel, r.variant_id
+  from touchpoints r
+  join lateral (
+    select x.occurred_at from touchpoints x
+    where x.lead_id = r.lead_id and x.kind = 'connection_accepted' and x.deleted_at is null and x.occurred_at >= r.occurred_at
+    order by x.occurred_at limit 1
+  ) a on true
+  where r.kind = 'connection_request' and r.with_note = true and r.deleted_at is null
+)`;
+
 export async function overview() {
   const db = getDb();
   const live = isNull(schema.leads.deletedAt);
@@ -43,8 +63,7 @@ export async function overview() {
   const rr = await db.execute<{ contacted: number; replied: number }>(sql`
     with firsts as (
       select lead_id, min(occurred_at) as first_out
-      from touchpoints
-      where direction = 'out' and kind not in ('note', 'connection_request', 'connection_accepted') and deleted_at is null
+      from ${OUTREACH} o
       group by lead_id
       having min(occurred_at) >= ${days(30).toISOString()}
     )
@@ -89,8 +108,7 @@ export async function replyBreakdown(by: "variant" | "channel" | "tier" | "segme
   const res = await db.execute<{ key: string | null; label: string | null; contacted: number; replied: number }>(sql`
     with firsts as (
       select distinct on (lead_id) lead_id, occurred_at, channel, variant_id
-      from touchpoints
-      where direction = 'out' and kind not in ('note', 'connection_request', 'connection_accepted') and deleted_at is null
+      from ${OUTREACH} o
       order by lead_id, occurred_at asc
     )
     select ${keyExpr} as key, ${labelExpr} as label,

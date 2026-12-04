@@ -22,6 +22,20 @@
       "when": 1795459620259,
       "tag": "0002_agent_added_leads_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796343641417,
+      "tag": "0003_events_notes_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796343896015,
+      "tag": "0004_fix_accepted_and_notes",
+      "breakpoints": true
     }
   ]
 }

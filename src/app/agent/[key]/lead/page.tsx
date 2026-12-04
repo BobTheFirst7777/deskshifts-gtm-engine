@@ -2,8 +2,20 @@ import Link from "next/link";
 import { getLeadDetail, listLeads } from "@/lib/services/leads";
 import { ACTION_LABEL, CHANNEL_LABEL, REPLY_LABEL_TEXT, STAGE_LABEL, type Stage } from "@/lib/constants";
 import { H1, H2, shortId } from "../../ui";
+import { formatPT } from "@/lib/time";
+import { contactStatus } from "@/lib/status";
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 16).replace("T", " ") : "");
+const day = (d: Date | null) => (d ? `${formatPT(d)} Pacific` : "");
+
+function label(t: { kind: string; direction: string; withNote: boolean | null }) {
+  if (t.kind === "note") return "Note";
+  if (t.kind === "connection_accepted") return "They accepted the connection request (not a reply)";
+  if (t.kind === "connection_request") return t.withNote ? "We sent a connection request with a note" : "We sent a connection request, no note";
+  if (t.direction === "in") return "They replied";
+  if (t.kind === "call") return "Call";
+  if (t.kind === "meeting") return "Meeting";
+  return "We sent a message";
+}
 
 export default async function LeadLookup({
   params,
@@ -26,7 +38,7 @@ export default async function LeadLookup({
           {c ? ` · ${c.name}` : ""}
         </H1>
         <ul className="text-sm">
-          <li>Stage: <b>{STAGE_LABEL[l.stage as Stage]}</b> · Tier: {l.tier} · Score: {l.score ?? "–"}</li>
+          <li>Stage: <b>{STAGE_LABEL[l.stage as Stage]}</b> · Status: <b>{contactStatus(l).label}</b> · Tier: {l.tier} · Score: {l.score ?? "–"}</li>
           {l.title && <li>Title: {l.title}</li>}
           {l.linkedinUrl && <li>LinkedIn: <a className="text-blue-700 underline" href={l.linkedinUrl}>{l.linkedinUrl}</a></li>}
           {l.email && <li>Email: {l.email}</li>}
@@ -54,8 +66,9 @@ export default async function LeadLookup({
             {[...d.touchpoints].reverse().map((t) => (
               <li key={t.id} className="rounded border border-zinc-300 p-2">
                 <p className="text-sm text-zinc-500">
-                  {day(t.occurredAt)} · {t.kind === "note" ? "Note" : t.direction === "out" ? "We sent" : "They replied"} · {CHANNEL_LABEL[t.channel] ?? t.channel}
-                  {t.replyLabel ? ` · ${REPLY_LABEL_TEXT[t.replyLabel]}` : ""} · by {t.createdBy}
+                  {day(t.occurredAt)} · {label(t)} · {CHANNEL_LABEL[t.channel] ?? t.channel}
+                  {t.replyLabel ? ` · ${REPLY_LABEL_TEXT[t.replyLabel]}` : ""} · by {t.performedBy ?? t.createdBy}
+                  {t.performedBy && t.performedBy !== t.createdBy ? ` (logged by ${t.createdBy})` : ""}
                 </p>
                 {t.content && <p className="whitespace-pre-wrap">{t.content}</p>}
               </li>

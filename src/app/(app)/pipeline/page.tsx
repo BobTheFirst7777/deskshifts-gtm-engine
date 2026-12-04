@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { listLeads } from "@/lib/services/leads";
 import { STAGES, STAGE_LABEL } from "@/lib/constants";
-import { Badge, PageHeader, ScorePill, Select, TierBadge, timeAgo } from "@/components/ui";
+import { Badge, PageHeader, ScorePill, Select, StatusBadge, TierBadge, timeAgo } from "@/components/ui";
 import { setLeadField } from "../actions";
 
 export const metadata = { title: "Pipeline" };
@@ -34,6 +34,7 @@ export default async function Pipeline() {
                       </div>
                       <p className="mt-0.5 truncate text-xs text-zinc-500">{[l.title, c?.name].filter(Boolean).join(" · ")}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <StatusBadge lead={l} />
                         <TierBadge tier={l.tier} />
                         {l.handsOff && <Badge tone="red">Hands-off</Badge>}
                         <span className="ml-auto text-[11px] text-zinc-400">{timeAgo(l.lastTouchAt ?? l.createdAt)}</span>

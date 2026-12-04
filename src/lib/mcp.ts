@@ -304,7 +304,7 @@ export function mcpHandlerFor(actor: string) {
         {
           title: "Log a message, reply, call, meeting or note",
           description:
-            "Record outreach. direction 'out' = we sent it; 'in' = they replied or accepted. Pass leadId, or lead {linkedinUrl|email|name}, and taskId as actionId when you're doing a task. Replies stop automatic follow-ups and alert the team; an accepted connection queues the first message for review.",
+            "Record outreach with the time it actually happened. direction 'out' = we sent it (including messages a person sent by hand: set sentBy); 'in' = they replied (needs their text) or accepted (kind connection_accepted, which is not a reply). Pass leadId, or lead {linkedinUrl|email|name}, and taskId as actionId when you're doing a task. Replies stop automatic follow-ups and alert the team. An accepted request without a note queues the first message for review; if the request had a note, the note was the first message and nothing new is queued.",
           inputSchema: z.object({
             leadId: z.string().optional(),
             lead: leadRefInput.optional(),
@@ -313,9 +313,17 @@ export function mcpHandlerFor(actor: string) {
             kind: z
               .enum(["message", "connection_request", "connection_accepted", "call", "meeting", "note"])
               .optional()
-              .describe("connection_request when you send a LinkedIn invite; connection_accepted (direction in) when they accept"),
-            content: z.string().optional().describe("Exact text sent or received"),
+              .describe(
+                "connection_request when a LinkedIn invite was sent; connection_accepted when they accepted (this is NOT a reply); message for messages and emails",
+              ),
+            content: z.string().optional().describe("Exact text sent or received. Required for replies. For a connection request, the note (omit if no note)."),
+            withNote: z.boolean().optional().describe("Connection requests: true if a note was sent with it"),
             replyLabel: z.enum(REPLY_LABELS).optional(),
+            occurredAt: z
+              .string()
+              .optional()
+              .describe("When it actually happened. ISO with offset, or 'YYYY-MM-DD HH:mm' in Pacific time. Omit only if it happened just now."),
+            sentBy: z.string().optional().describe("Who actually sent it, if not you, e.g. 'ishan' for a message he sent by hand"),
             actionId: z.string().optional().describe("The task this fulfils, if any"),
           }),
         },

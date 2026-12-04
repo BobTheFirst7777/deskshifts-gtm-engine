@@ -37,8 +37,8 @@ export async function markSent(
       channel,
       direction: "out",
       kind: a.type === "connect" ? "connection_request" : "message",
-      content: opts.content ?? a.draft,
-      subject: opts.subject ?? a.subject,
+      content: opts.content ?? a.approvedDraft ?? a.draft,
+      subject: opts.subject ?? a.approvedSubject ?? a.subject,
     },
     actor,
   );

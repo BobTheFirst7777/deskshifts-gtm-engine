@@ -13,6 +13,7 @@ import { TaskRow } from "@/components/task-row";
 import { Button, Card, Empty, Flash, Kpi, PageHeader, pct, timeAgo } from "@/components/ui";
 import { runJob } from "./actions";
 import { TextInstinct } from "@/components/text-instinct";
+import { formatDayPT } from "@/lib/time";
 
 export const metadata = { title: "Today" };
 
@@ -37,7 +38,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
   const stageCount = (s: string) => ov.byStage.find((r) => r.stage === s)?.n ?? 0;
   const maxStage = Math.max(1, ...STAGES.map(stageCount));
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const today = formatDayPT(new Date(), { weekday: "long", month: "long", day: "numeric" });
 
   return (
     <div className="mx-auto max-w-6xl">

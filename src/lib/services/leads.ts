@@ -288,6 +288,10 @@ export class NotFound extends Error {
   status = 404;
 }
 
+export class BadRequest extends Error {
+  status = 400;
+}
+
 export async function findDuplicate(input: {
   linkedinUrl?: string | null;
   email?: string | null;
